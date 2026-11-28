@@ -20,8 +20,15 @@ jobs:
       url: ${{ steps.d.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
+      - id: c
+        uses: actions/configure-pages@v5
+        continue-on-error: true   # fails until Settings > Pages > Source = GitHub Actions is switched on
+      - name: Pages not enabled yet
+        if: steps.c.outcome != 'success'
+        run: echo "::warning::Website not published: open repo Settings > Pages and set Source to 'GitHub Actions', then re-run this workflow."
+      - if: steps.c.outcome == 'success'
+        uses: actions/upload-pages-artifact@v3
         with: { path: site }
       - id: d
+        if: steps.c.outcome == 'success'
         uses: actions/deploy-pages@v4
