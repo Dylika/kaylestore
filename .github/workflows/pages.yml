@@ -25,7 +25,8 @@ jobs:
         continue-on-error: true   # fails until Settings > Pages > Source = GitHub Actions is switched on
       - name: Pages not enabled yet
         if: steps.c.outcome != 'success'
-        run: echo "::warning::Website not published: open repo Settings > Pages and set Source to 'GitHub Actions', then re-run this workflow."
+        run: |
+          echo "::warning::Website not published. Open repo Settings > Pages, set Source to GitHub Actions, then re-run this workflow."
       - if: steps.c.outcome == 'success'
         uses: actions/upload-pages-artifact@v3
         with: { path: site }
