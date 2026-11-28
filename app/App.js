@@ -4,18 +4,18 @@ import Svg, { Line, Rect, Polygon, Polyline, Text as SText } from 'react-native-
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { analyze, fetchCandles } from './analysis';
 
-const TFS = ['M5', 'M15', 'H1', 'H4'];
+const TFS = ['M1', 'M5', 'M15', 'H1', 'H4'];
 const SHOW = 100; // candles on screen
-const IND = ['EMA', 'S/R', 'Trend', 'Cross'];
+const IND = ['EMA', 'S/R', 'Trend', 'Cross', 'Stoch'];
 
 export default function App() {
   const { width } = useWindowDimensions();
-  const H = 440, PAD_R = 54, W = width - PAD_R;
+  const H = 340, SH = 110, PAD_R = 54, W = width - PAD_R;
   const [tf, setTf] = useState('M15');
   const [candles, setCandles] = useState([]);
   const [err, setErr] = useState('');
   const [src, setSrc] = useState('');
-  const [on, setOn] = useState({ EMA: true, 'S/R': true, Trend: true, Cross: true });
+  const [on, setOn] = useState({ EMA: true, 'S/R': true, Trend: true, Cross: true, Stoch: true });
   const [tool, setTool] = useState(null); // null | 'hline' | 'trend'
   const [pending, setPending] = useState(null);
   const [mine, setMine] = useState([]); // user drawings {type,price|t1,p1,t2,p2}
@@ -100,6 +100,10 @@ export default function App() {
             const cx = x(a.t), cy = y(a.price), u = a.dir === 'up';
             return <Polygon key={'a' + i} fill={u ? '#00E676' : '#FF1744'} points={u ? `${cx},${cy - 7} ${cx - 5},${cy + 3} ${cx + 5},${cy + 3}` : `${cx},${cy + 7} ${cx - 5},${cy - 3} ${cx + 5},${cy - 3}`} />;
           })}
+          {on.Stoch && an.stochSignals.filter((g) => g.t >= t0).map((g, i) => {
+            const cx = x(g.t), lowSig = g.type === 'low', cy = lowSig ? y(g.price) + 12 : y(g.price) - 12;
+            return <Polygon key={'s' + i} fill={lowSig ? '#00E5FF' : '#FF4081'} points={lowSig ? `${cx},${cy - 6} ${cx - 5},${cy + 4} ${cx + 5},${cy + 4}` : `${cx},${cy + 6} ${cx - 5},${cy - 4} ${cx + 5},${cy - 4}`} />;
+          })}
           {mine.map((d, i) => d.type === 'hline' ? (
             <React.Fragment key={'m' + i}>
               <Line x1="0" x2={W} y1={y(d.price)} y2={y(d.price)} stroke="#FFD700" />
@@ -112,12 +116,32 @@ export default function App() {
           {pending && <Line x1={x(pending.t) - 6} x2={x(pending.t) + 6} y1={y(pending.p)} y2={y(pending.p)} stroke="#fff" />}
         </Svg>
       </View>
+      {on.Stoch && n > 0 && (() => {
+        const sy = (v) => SH - 8 - (v / 100) * (SH - 16);
+        const pts = (arr) => arr.slice(off).map((v, i) => (v == null ? null : `${x(vis[i].time)},${sy(v)}`)).filter(Boolean).join(' ');
+        const kv = an.stoch.k[an.stoch.k.length - 1], dv = an.stoch.d[an.stoch.d.length - 1];
+        return (
+          <Svg width={width} height={SH}>
+            <Rect x="0" y="0" width={width} height={SH} fill="#0b0e14" />
+            <Rect x="0" y={sy(100)} width={W} height={sy(98) - sy(100) + 0.5} fill="#FF408122" />
+            <Rect x="0" y={sy(2)} width={W} height={sy(0) - sy(2)} fill="#00E5FF22" />
+            <Line x1="0" x2={W} y1={sy(98)} y2={sy(98)} stroke="#FF4081" strokeDasharray="3,3" />
+            <Line x1="0" x2={W} y1={sy(50)} y2={sy(50)} stroke="#333" />
+            <Line x1="0" x2={W} y1={sy(2)} y2={sy(2)} stroke="#00E5FF" strokeDasharray="3,3" />
+            <Polyline points={pts(an.stoch.d)} stroke="#ffa726" strokeWidth="1.2" fill="none" />
+            <Polyline points={pts(an.stoch.k)} stroke="#42a5f5" strokeWidth="1.4" fill="none" />
+            <SText x={W + 3} y={sy(98) + 3} fill="#FF4081" fontSize="9">98</SText>
+            <SText x={W + 3} y={sy(2) + 3} fill="#00E5FF" fontSize="9">2</SText>
+            <SText x="6" y="12" fill="#aaa" fontSize="10">Stoch 5,3,3  K {kv == null ? '-' : kv.toFixed(1)}  D {dv == null ? '-' : dv.toFixed(1)}</SText>
+          </Svg>
+        );
+      })()}
       <Text style={s.hint}>
         {an.nearResistance ? `Resistance ${an.nearResistance.price.toFixed(1)}  ` : ''}
         {an.nearSupport ? `Support ${an.nearSupport.price.toFixed(1)}  ` : ''}
         {an.atr ? `ATR ${an.atr.toFixed(1)}` : ''}
       </Text>
-      <Text style={s.hint2}>Data: Yahoo {src === 'GC=F' ? 'gold futures (GC=F, runs above spot)' : src === 'XAUUSD=X' ? 'spot gold' : '...'}, not your broker's MT5 feed. Analysis is indicative, not financial advice.</Text>
+      <Text style={s.hint2}>Data: {src === 'GC=F' ? 'gold futures (GC=F, runs above spot)' : src === 'XAUUSD=X' ? 'spot gold' : src === 'PAXG' ? 'PAXG gold token via Binance (tracks spot)' : '...'}, not your broker's MT5 feed. Analysis is indicative, not financial advice.</Text>
     </View>
   );
 }
