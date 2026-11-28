@@ -21,7 +21,7 @@ Set `CP_DIR` if the Common\Files folder is not `%APPDATA%\MetaQuotes\Terminal\Co
 - Tests: `pytest tests` (Python logic only). The MQL5 file was not compiled or run here, since MT5 needs Windows; compile it first and tell me about any errors.
 
 ## Android app (standalone, phone only)
-`app/` is an Expo app that needs no PC: it pulls spot XAUUSD from a free Yahoo feed, analyses on the phone (EMA 20/50, support/resistance, swing trendlines, cross arrows, bias) and lets you draw horizontal lines and trendlines by tapping (saved on the phone).
+`app/` is an Expo app that needs no PC: it pulls spot XAUUSD from a free Yahoo feed, analyses on the phone (EMA 20/50, support/resistance, swing trendlines, cross arrows, bias) and has drag-to-pan and pinch-to-zoom, and a drawing toolkit (H-line, V-line, trendline, ray, box, Fibonacci, buy/sell markers, measure) with select/recolour/delete and a magnet that snaps to candle highs/lows (drawings are saved on the phone). Timeframes M1-H4, plus Stochastic 5,3,3 with 2/98 zones.
 
 **Get the APK from your phone only:**
 1. Open this repo on github.com in your phone browser, tab **Actions > Build Android APK > Run workflow** (it also runs on every push).
