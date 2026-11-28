@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, StatusBar, ScrollView, PanResponder } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, StatusBar, ScrollView, PanResponder, AppState, Linking } from 'react-native';
 import Svg, { Line, Rect, Polygon, Polyline, Circle, Defs, ClipPath, G, Text as SText } from 'react-native-svg';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { analyze, fetchCandles } from './analysis';
+import { analyze, fetchCandles, SYMBOLS } from './analysis';
+import { checkUpdate, downloadAndInstall, BUILD, VERSION, RELEASES_PAGE } from './updater';
 import { makeTime, segDist, clampOffset, clampBars, niceTicks, fmtTime, FIB } from './chartmath';
 
 const TFS = ['M1', 'M5', 'M15', 'H1', 'H4'];
@@ -12,11 +13,13 @@ const TOOLS = [['cursor', 'Select'], ['hline', 'H-Line'], ['vline', 'V-Line'], [
 const TWO_POINT = ['trend', 'ray', 'rect', 'fib', 'measure'];
 const PAL = ['#FFD700', '#42a5f5', '#ef5350', '#26a69a', '#ab47bc', '#ffffff'];
 const PAD_R = 54, TOP = 14, BOT = 18, SH = 110;
-const SRC_NAME = { 'XAUUSD=X': 'spot gold (Yahoo)', 'GC=F': 'gold futures (Yahoo, runs above spot)', PAXG: 'PAXG gold token (Binance, tracks spot)' };
+const SRC_NAME = { 'XAUUSD=X': 'spot gold (Yahoo)', 'GC=F': 'gold futures (Yahoo, runs above spot)', PAXG: 'PAXG gold token (Binance, tracks spot)', BTCUSDT: 'BTC/USDT (Binance, ~BTC/USD)', 'BTC-USD': 'BTC/USD (Yahoo)' };
 
 export default function App() {
   const [size, setSize] = useState({ w: 360, h: 380 });
+  const [symbol, setSymbol] = useState('XAUUSD');
   const [tf, setTf] = useState('M15');
+  const [tick, setTick] = useState(0);
   const [candles, setCandles] = useState([]);
   const [err, setErr] = useState('');
   const [src, setSrc] = useState('');
@@ -30,20 +33,39 @@ export default function App() {
   const [meas, setMeas] = useState(null);
   const [cross, setCross] = useState(null);
   const [view, setView] = useState({ bars: 100, offset: 0 });
+  const [upd, setUpd] = useState(null);
 
-  useEffect(() => {
-    AsyncStorage.getItem('drawings2').then((v) => v && setDrawings(JSON.parse(v))).catch(() => {});
+  useEffect(() => { // look for a newer release at launch, every 30 min, and whenever the app comes back to the foreground
+    if (__DEV__) return undefined;
+    const run = () => checkUpdate().then(setUpd).catch(() => {});
+    run();
+    const id = setInterval(run, 30 * 60 * 1000);
+    const sub = AppState.addEventListener('change', (st) => { if (st === 'active') run(); });
+    return () => { clearInterval(id); sub.remove(); };
   }, []);
-  const saveD = (d) => { setDrawings(d); AsyncStorage.setItem('drawings2', JSON.stringify(d)).catch(() => {}); };
 
-  const load = useCallback(async () => {
-    try {
-      const r = await fetchCandles(tf);
-      setCandles(r.candles.slice(-600)); setSrc(r.symbol); setErr('');
-    } catch (e) { setErr('Price feed error: ' + (e.message || e)); }
-  }, [tf]);
-  useEffect(() => { load(); const id = setInterval(load, tf === 'M1' ? 15000 : 30000); return () => clearInterval(id); }, [load, tf]);
-  useEffect(() => { setView({ bars: 100, offset: 0 }); setPending(null); setMeas(null); setCross(null); }, [tf]);
+  const dKey = 'drawings2:' + symbol;
+  useEffect(() => { // drawings are saved per symbol (gold and BTC prices differ hugely)
+    setDrawings([]); setSel(null);
+    AsyncStorage.getItem(dKey).then((v) => v || (symbol === 'XAUUSD' ? AsyncStorage.getItem('drawings2') : null))
+      .then((v) => v && setDrawings(JSON.parse(v))).catch(() => {});
+  }, [symbol]);
+  const saveD = (d) => { setDrawings(d); AsyncStorage.setItem(dKey, JSON.stringify(d)).catch(() => {}); };
+
+  useEffect(() => { // price feed; `dead` stops a slow reply for an old symbol/timeframe from overwriting the new one
+    let dead = false;
+    const run = async () => {
+      try {
+        const r = await fetchCandles(symbol, tf);
+        if (!dead) { setCandles(r.candles.slice(-600)); setSrc(r.symbol); setErr(''); }
+      } catch (e) { if (!dead) setErr('Price feed error: ' + (e.message || e)); }
+    };
+    run();
+    const id = setInterval(run, tf === 'M1' ? 15000 : 30000);
+    return () => { dead = true; clearInterval(id); };
+  }, [symbol, tf, tick]);
+  useEffect(() => { setView({ bars: 100, offset: 0 }); setPending(null); setMeas(null); setCross(null); }, [tf, symbol]);
+  useEffect(() => { setCandles([]); setSrc(''); setErr(''); }, [symbol]);
 
   const an = useMemo(() => analyze(candles), [candles]);
   const T = useMemo(() => makeTime(candles), [candles]);
@@ -195,11 +217,15 @@ export default function App() {
   const kv = an.stoch.k[n - 1], dv = an.stoch.d[n - 1];
   const sy = (v) => SH - 8 - (v / 100) * (SH - 16);
 
+  if (upd && upd.required !== false) return <UpdateScreen info={upd} />;
+
   return (
     <View style={s.root}>
       <StatusBar barStyle="light-content" backgroundColor="#0b0e14" />
-      <Text style={s.title}>XAUUSD {tf}  {last ? last.toFixed(2) : '...'}  <Text style={{ color: an.bias === 'Bullish' ? '#26a69a' : an.bias === 'Bearish' ? '#ef5350' : '#aaa' }}>{an.bias}</Text></Text>
+      <Text style={s.title}>{symbol === 'BTCUSD' ? 'BTC/USD' : 'XAU/USD'} {tf}  {last ? last.toFixed(2) : '...'}  <Text style={{ color: an.bias === 'Bullish' ? '#26a69a' : an.bias === 'Bearish' ? '#ef5350' : '#aaa' }}>{an.bias}</Text></Text>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={s.bar}>
+        {SYMBOLS.map((m) => <Btn key={m} label={m === 'BTCUSD' ? 'BTC/USD' : 'XAU/USD'} active={m === symbol} onPress={() => setSymbol(m)} />)}
+        <Text style={s.sep}>|</Text>
         {TFS.map((t) => <Btn key={t} label={t} active={t === tf} onPress={() => setTf(t)} />)}
         <Text style={s.sep}>|</Text>
         {IND.map((k) => <Btn key={k} label={k} active={on[k]} onPress={() => setOn({ ...on, [k]: !on[k] })} />)}
@@ -218,8 +244,9 @@ export default function App() {
         <Btn label="−" onPress={() => zoom(1.4)} />
         <Btn label="+" onPress={() => zoom(0.7)} />
         <Btn label="Latest" onPress={() => setView({ bars: 100, offset: 0 })} />
-        <Btn label="Refresh" onPress={load} />
+        <Btn label="Refresh" onPress={() => setTick((v) => v + 1)} />
       </ScrollView>
+      {upd && upd.required === false && <Text style={s.banner} onPress={() => Linking.openURL(RELEASES_PAGE)}>Update {upd.version} available — tap to download</Text>}
       {!!err && <Text style={s.err}>{err}</Text>}
 
       <View style={{ flex: 1 }} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })} {...pan.panHandlers}>
@@ -312,7 +339,34 @@ export default function App() {
       <Text style={s.hint}>
         {measInfo ? measInfo + '   ' : ''}{svd ? `Selected: ${svd.type}   ` : ''}{an.nearResistance ? `R ${an.nearResistance.price.toFixed(1)}  ` : ''}{an.nearSupport ? `S ${an.nearSupport.price.toFixed(1)}  ` : ''}{an.atr ? `ATR ${an.atr.toFixed(1)}` : ''}
       </Text>
-      <Text style={s.hint2}>{hintTool}. Data: {SRC_NAME[src] || '...'} — not your broker's MT5 feed; indicative only, not financial advice.</Text>
+      <Text style={s.hint2}>{hintTool}. Data: {SRC_NAME[src] || '...'} — not your broker's MT5 feed; indicative only, not financial advice. v{VERSION} (build {BUILD})</Text>
+    </View>
+  );
+}
+
+function UpdateScreen({ info }) {
+  const [busy, setBusy] = useState(false);
+  const [prog, setProg] = useState(0);
+  const [msg, setMsg] = useState('');
+  const go = async () => {
+    setBusy(true); setMsg(''); setProg(0);
+    try { await downloadAndInstall(info, setProg); setMsg('Tap Install in the Android prompt. If nothing appeared, tap Update now again.'); }
+    catch (e) { setMsg(`Could not update automatically: ${e.message || e}`); }
+    setBusy(false);
+  };
+  return (
+    <View style={[s.root, { justifyContent: 'center', padding: 24 }]}>
+      <StatusBar barStyle="light-content" backgroundColor="#0b0e14" />
+      <Text style={[s.title, { fontSize: 24 }]}>Update required</Text>
+      <Text style={{ color: '#ddd', marginTop: 8 }}>Version {info.version} is available (you have {VERSION}).</Text>
+      {!!info.notes && <Text style={{ color: '#888', marginTop: 6 }}>{info.notes}</Text>}
+      <TouchableOpacity disabled={busy} onPress={go} style={[s.btn, s.on, { height: 48, marginTop: 24, alignItems: 'center' }]}>
+        <Text style={[s.bt, { fontSize: 16 }]}>{busy ? `Downloading… ${Math.round(prog * 100)}%` : 'Update now'}</Text>
+      </TouchableOpacity>
+      <TouchableOpacity onPress={() => Linking.openURL(RELEASES_PAGE)} style={{ marginTop: 16 }}>
+        <Text style={{ color: '#42a5f5', textAlign: 'center' }}>Open download page instead</Text>
+      </TouchableOpacity>
+      {!!msg && <Text style={{ color: '#ffa726', marginTop: 16 }}>{msg}</Text>}
     </View>
   );
 }
@@ -337,6 +391,7 @@ const s = StyleSheet.create({
   dot: { width: 26, height: 26, borderRadius: 13, alignSelf: 'center', marginHorizontal: 4, borderWidth: 2, borderColor: 'transparent' },
   dotOn: { borderColor: '#fff' },
   sep: { color: '#555', alignSelf: 'center', marginHorizontal: 4 },
+  banner: { backgroundColor: '#8a6d00', color: '#fff', padding: 8, marginHorizontal: 12, borderRadius: 6, marginBottom: 4 },
   err: { color: '#ef5350', marginHorizontal: 12, fontSize: 12 },
   hint: { color: '#ccc', marginHorizontal: 12, marginTop: 4, fontSize: 12 },
   hint2: { color: '#666', marginHorizontal: 12, marginVertical: 3, fontSize: 10 },

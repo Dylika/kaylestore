@@ -21,10 +21,12 @@ Set `CP_DIR` if the Common\Files folder is not `%APPDATA%\MetaQuotes\Terminal\Co
 - Tests: `pytest tests` (Python logic only). The MQL5 file was not compiled or run here, since MT5 needs Windows; compile it first and tell me about any errors.
 
 ## Android app (standalone, phone only)
-`app/` is an Expo app that needs no PC: it pulls spot XAUUSD from a free Yahoo feed, analyses on the phone (EMA 20/50, support/resistance, swing trendlines, cross arrows, bias) and has drag-to-pan and pinch-to-zoom, and a drawing toolkit (H-line, V-line, trendline, ray, box, Fibonacci, buy/sell markers, measure) with select/recolour/delete and a magnet that snaps to candle highs/lows (drawings are saved on the phone). Timeframes M1-H4, plus Stochastic 5,3,3 with 2/98 zones.
+`app/` is an Expo app that needs no PC. Symbols: XAU/USD and BTC/USD; timeframes M1-H4; EMA 20/50, support/resistance, swing trendlines, EMA-cross arrows, Stochastic 5,3,3 (2/98 zones). Drag to pan, pinch to zoom, drawing tools (H-line, V-line, trend, ray, box, Fib, buy/sell, measure) with select/recolour/delete and a candle-snapping magnet. Drawings are saved per symbol on the phone.
 
-**Get the APK from your phone only:**
-1. Open this repo on github.com in your phone browser, tab **Actions > Build Android APK > Run workflow** (it also runs on every push).
-2. After ~10 minutes open the repo's **Releases** page, download `app-release.apk`, and install it (allow "install unknown apps" for your browser).
+**Download:** the free website (GitHub Pages) at https://dylika.github.io/kaylestore/ or the Releases page.
 
-Notes: the feed is not your broker's MT5 feed, so prices differ slightly. The MT5 EA and `bridge/` stay in the repo as an optional PC-connected mode, but the app no longer needs them. The APK is signed with the debug key (fine for personal use). iOS is not included.
+**Auto-update:** every push to `app/` builds a new APK with a higher `versionCode` and publishes it plus `version.json` to a GitHub Release. The app checks `releases/latest/download/version.json` at launch, every 30 min and when reopened; if a newer build exists it shows a blocking "Update required" screen that downloads the APK and opens Android's installer (one tap on *Install*). Android requires the same signing key for updates; the build uses Expo's fixed debug key, so keep it.
+One-time setup for the website: repo **Settings > Pages > Source: GitHub Actions**.
+Builds before the updater was added (build 6 and earlier) cannot update themselves: install the newest APK manually once.
+
+The MT5 EA and `bridge/` stay in the repo as an optional PC-connected mode.

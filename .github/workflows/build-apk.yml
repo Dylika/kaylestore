@@ -9,22 +9,38 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: app } }
+    env:
+      BUILD_NO: ${{ github.run_number }}
+      COMMIT_MSG: ${{ github.event.head_commit.message }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - uses: actions/setup-java@v4
         with: { distribution: temurin, java-version: 17 }
+      - name: Stamp version (versionCode must rise for Android to accept an update)
+        run: node -e "const fs=require('fs'),a=JSON.parse(fs.readFileSync('app.json'));a.expo.version='1.0.'+process.env.BUILD_NO;a.expo.android.versionCode=+process.env.BUILD_NO;fs.writeFileSync('app.json',JSON.stringify(a,null,2))"
       - run: npm install
       - run: npx expo prebuild --platform android --no-install
       - run: cd android && ./gradlew assembleRelease --no-daemon
+      - name: Write version.json (read by the app's auto-updater)
+        run: |
+          NOTES=$(printf '%s' "${COMMIT_MSG:-New version}" | head -n1)
+          jq -n --argjson build "$BUILD_NO" --arg version "1.0.$BUILD_NO" \
+            --arg url "https://github.com/${{ github.repository }}/releases/download/apk-$BUILD_NO/app-release.apk" \
+            --arg notes "$NOTES" '{build:$build,version:$version,url:$url,required:true,notes:$notes}' \
+            > android/app/build/outputs/apk/release/version.json
+          cat android/app/build/outputs/apk/release/version.json
       - uses: actions/upload-artifact@v4
         with:
           name: mt5-chart-painter-apk
           path: app/android/app/build/outputs/apk/release/app-release.apk
-      - name: Publish release (download link for phone)
+      - name: Publish release (download link + auto-update feed)
         uses: softprops/action-gh-release@v2
         with:
           tag_name: apk-${{ github.run_number }}
           name: APK build ${{ github.run_number }}
-          files: app/android/app/build/outputs/apk/release/app-release.apk
+          make_latest: true
+          files: |
+            app/android/app/build/outputs/apk/release/app-release.apk
+            app/android/app/build/outputs/apk/release/version.json

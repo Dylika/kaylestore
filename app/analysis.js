@@ -121,18 +121,23 @@ async function yahoo(sym, tf) {
   throw last;
 }
 
-// PAXG (tokenised gold, ~1 oz each) on Binance's public market-data host: tracks spot gold closely, trades 24/7.
-async function paxg(tf) {
-  const res = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=PAXGUSDT&interval=${BIN[tf]}&limit=500`);
-  if (!res.ok) throw new Error(`PAXG HTTP ${res.status}`);
+// Binance public market-data host (no key). PAXG = tokenised gold, tracks spot; BTCUSDT ~ BTC/USD.
+async function binance(pair, tf) {
+  const res = await fetch(`https://data-api.binance.vision/api/v3/klines?symbol=${pair}&interval=${BIN[tf]}&limit=500`);
+  if (!res.ok) throw new Error(`${pair} HTTP ${res.status}`);
   return (await res.json()).map((k) => ({ time: Math.floor(k[0] / 1000), open: +k[1], high: +k[2], low: +k[3], close: +k[4] }));
 }
 
-// Tries spot gold, gold futures, then PAXG until one returns enough candles.
-export async function fetchCandles(tf) {
-  const sources = [['XAUUSD=X', () => yahoo('XAUUSD=X', tf)], ['GC=F', () => yahoo('GC=F', tf)], ['PAXG', () => paxg(tf)]];
+export const SYMBOLS = ['XAUUSD', 'BTCUSD'];
+const SOURCES = {
+  XAUUSD: (tf) => [['XAUUSD=X', () => yahoo('XAUUSD=X', tf)], ['GC=F', () => yahoo('GC=F', tf)], ['PAXG', () => binance('PAXGUSDT', tf)]],
+  BTCUSD: (tf) => [['BTCUSDT', () => binance('BTCUSDT', tf)], ['BTC-USD', () => yahoo('BTC-USD', tf)]],
+};
+
+// Tries each source for the symbol until one returns enough candles.
+export async function fetchCandles(symbol, tf) {
   const errs = [];
-  for (const [name, fn] of sources) {
+  for (const [name, fn] of SOURCES[symbol](tf)) {
     try {
       const c = await fn();
       if (c.length < 60) throw new Error(`${name} too few candles (${c.length})`);

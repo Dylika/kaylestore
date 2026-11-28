@@ -10,7 +10,10 @@
     ],
     "android": {
       "package": "com.kaylestore.mt5painter",
-      "usesCleartextTraffic": true
+      "usesCleartextTraffic": true,
+      "permissions": [
+        "android.permission.REQUEST_INSTALL_PACKAGES"
+      ]
     },
     "plugins": [
       [
