@@ -1,0 +1,14 @@
+{
+  "expo": {
+    "name": "MT5 Chart Painter",
+    "slug": "mt5-chart-painter",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "platforms": ["android"],
+    "android": {
+      "package": "com.kaylestore.mt5painter",
+      "usesCleartextTraffic": true
+    }
+  }
+}
