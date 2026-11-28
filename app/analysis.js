@@ -73,20 +73,24 @@ export function resample(c, secs) {
 
 const SRC = { M5: ['5m', '5d'], M15: ['15m', '5d'], H1: ['60m', '1mo'], H4: ['60m', '3mo'] };
 
-// Free public feed (Yahoo Finance spot gold). Not your broker's MT5 feed: prices differ slightly.
+// Free public feed (Yahoo Finance). Tries spot gold first, then COMEX gold futures (GC=F, a bit above spot).
+const SYMBOLS = ['XAUUSD=X', 'GC=F'];
 export async function fetchCandles(tf) {
   const [interval, range] = SRC[tf];
-  let lastErr;
-  for (const host of ['query1', 'query2']) {
-    try {
-      const res = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/XAUUSD=X?interval=${interval}&range=${range}`);
-      if (!res.ok) throw new Error(`feed HTTP ${res.status}`);
-      const r = (await res.json()).chart.result[0], q = r.indicators.quote[0];
-      let c = r.timestamp.map((t, i) => ({ time: t, open: q.open[i], high: q.high[i], low: q.low[i], close: q.close[i] }))
-        .filter((x) => x.open != null && x.high != null && x.low != null && x.close != null);
-      if (tf === 'H4') c = resample(c, 14400);
-      return c;
-    } catch (e) { lastErr = e; }
+  const errs = [];
+  for (const sym of SYMBOLS) {
+    for (const host of ['query1', 'query2']) {
+      try {
+        const res = await fetch(`https://${host}.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(sym)}?interval=${interval}&range=${range}`);
+        if (!res.ok) throw new Error(`${sym} HTTP ${res.status}`);
+        const r = (await res.json()).chart.result[0], q = r.indicators.quote[0];
+        let c = r.timestamp.map((t, i) => ({ time: t, open: q.open[i], high: q.high[i], low: q.low[i], close: q.close[i] }))
+          .filter((x) => x.open != null && x.high != null && x.low != null && x.close != null);
+        if (c.length < 60) throw new Error(`${sym} too few candles`);
+        if (tf === 'H4') c = resample(c, 14400);
+        return { candles: c, symbol: sym };
+      } catch (e) { errs.push(String(e.message || e)); }
+    }
   }
-  throw lastErr;
+  throw new Error([...new Set(errs)].join('; '));
 }

@@ -14,6 +14,7 @@ export default function App() {
   const [tf, setTf] = useState('M15');
   const [candles, setCandles] = useState([]);
   const [err, setErr] = useState('');
+  const [src, setSrc] = useState('');
   const [on, setOn] = useState({ EMA: true, 'S/R': true, Trend: true, Cross: true });
   const [tool, setTool] = useState(null); // null | 'hline' | 'trend'
   const [pending, setPending] = useState(null);
@@ -25,7 +26,7 @@ export default function App() {
   const saveMine = (m) => { setMine(m); AsyncStorage.setItem('drawings', JSON.stringify(m)).catch(() => {}); };
 
   const load = useCallback(async () => {
-    try { setCandles((await fetchCandles(tf)).slice(-SHOW - 60)); setErr(''); }
+    try { const r = await fetchCandles(tf); setCandles(r.candles.slice(-SHOW - 60)); setSrc(r.symbol); setErr(''); }
     catch (e) { setErr('Price feed error: ' + (e.message || e)); }
   }, [tf]);
   useEffect(() => { load(); const id = setInterval(load, 30000); return () => clearInterval(id); }, [load]);
@@ -116,7 +117,7 @@ export default function App() {
         {an.nearSupport ? `Support ${an.nearSupport.price.toFixed(1)}  ` : ''}
         {an.atr ? `ATR ${an.atr.toFixed(1)}` : ''}
       </Text>
-      <Text style={s.hint2}>Data: free Yahoo spot-gold feed, not your broker's MT5 feed. Analysis is indicative, not financial advice.</Text>
+      <Text style={s.hint2}>Data: Yahoo {src === 'GC=F' ? 'gold futures (GC=F, runs above spot)' : src === 'XAUUSD=X' ? 'spot gold' : '...'}, not your broker's MT5 feed. Analysis is indicative, not financial advice.</Text>
     </View>
   );
 }
