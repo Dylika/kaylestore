@@ -20,15 +20,11 @@ Set `CP_DIR` if the Common\Files folder is not `%APPDATA%\MetaQuotes\Terminal\Co
 - Command format is documented at the top of the `.mq5` file; any tool can write it.
 - Tests: `pytest tests` (Python logic only). The MQL5 file was not compiled or run here, since MT5 needs Windows; compile it first and tell me about any errors.
 
-## Android app (APK)
-Phone app in `app/` (Expo / React Native). It shows XAUUSD candles with the auto overlays; tap **Line** then the chart to place a line, which is also drawn on MT5.
+## Android app (standalone, phone only)
+`app/` is an Expo app that needs no PC: it pulls spot XAUUSD from a free Yahoo feed, analyses on the phone (EMA 20/50, support/resistance, swing trendlines, cross arrows, bias) and lets you draw horizontal lines and trendlines by tapping (saved on the phone).
 
-1. On the MT5 PC: `python bridge/server.py --token YOURSECRET` (allow port 8765 in Windows Firewall). Phone and PC must be on the same Wi-Fi, or use a tunnel.
-2. Build the APK (needs a free Expo account; no Android SDK required):
-   ```
-   cd app && npm install && npm i -g eas-cli
-   eas login && eas build -p android --profile apk
-   ```
-   EAS prints a download link for the `.apk`. Install it on the phone, then enter `http://<PC-IP>:8765` and your token in the app.
-- iOS is not included (needs an Apple Developer account for signing).
-- The bridge uses plain HTTP with a shared token; use it on a trusted network or behind a VPN.
+**Get the APK from your phone only:**
+1. Open this repo on github.com in your phone browser, tab **Actions > Build Android APK > Run workflow** (it also runs on every push).
+2. After ~10 minutes open the repo's **Releases** page, download `app-release.apk`, and install it (allow "install unknown apps" for your browser).
+
+Notes: the feed is not your broker's MT5 feed, so prices differ slightly. The MT5 EA and `bridge/` stay in the repo as an optional PC-connected mode, but the app no longer needs them. The APK is signed with the debug key (fine for personal use). iOS is not included.
